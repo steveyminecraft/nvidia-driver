@@ -1,7 +1,8 @@
+---
 galaxy_info:
   role_name: nvidia-driver
   author: steveyminecraft
-  description: Ansible role to install NVIDIA drivers on Devuan
+  description: Ansible role to install NVIDIA drivers on Devuan (.run first, apt fallback)
   license: MIT
   min_ansible_version: '2.9'
   platforms:
@@ -9,6 +10,7 @@ galaxy_info:
       versions:
         - chimaera
         - daedalus
+        - excalibur
   galaxy_tags:
     - nvidia
     - devuan

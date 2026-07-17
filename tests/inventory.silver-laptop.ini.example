@@ -1,0 +1,2 @@
+[gpu_servers]
+silver-laptop ansible_host=silver-laptop ansible_user=REPLACE_ME ansible_become=true ansible_python_interpreter=/usr/bin/python3

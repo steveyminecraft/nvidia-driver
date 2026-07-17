@@ -1,0 +1,84 @@
+---
+- name: Collect installed NVIDIA apt packages
+  ansible.builtin.shell: |
+    set -o pipefail
+    dpkg-query -W -f='${Package}\n' 'nvidia*' 2>/dev/null | grep -E '^(nvidia-|libnvidia)' || true
+  args:
+    executable: /bin/bash
+  register: nvidia_apt_packages
+  changed_when: false
+
+- name: Purge conflicting NVIDIA apt packages before .run install
+  ansible.builtin.apt:
+    name: "{{ nvidia_apt_packages.stdout_lines }}"
+    state: absent
+    purge: true
+    autoremove: true
+  when: nvidia_apt_packages.stdout_lines | length > 0
+
+- name: Ensure NVIDIA .run download directory exists
+  ansible.builtin.file:
+    path: "{{ nvidia_run_dir }}"
+    state: directory
+    mode: '0755'
+
+- name: Resolve latest NVIDIA .run URL from index
+  when: nvidia_run_url | length == 0
+  block:
+    - name: Fetch NVIDIA latest.txt
+      ansible.builtin.uri:
+        url: "{{ nvidia_run_latest_index_url }}"
+        return_content: true
+        status_code: 200
+      register: nvidia_latest_index
+      check_mode: false
+
+    - name: Set resolved .run URL from latest.txt
+      ansible.builtin.set_fact:
+        nvidia_run_url_effective: "{{ nvidia_run_base_url }}/{{ (nvidia_latest_index.content | trim).split()[1] }}"
+        nvidia_run_version: "{{ (nvidia_latest_index.content | trim).split()[0] }}"
+
+- name: Use configured NVIDIA .run URL
+  ansible.builtin.set_fact:
+    nvidia_run_url_effective: "{{ nvidia_run_url }}"
+    nvidia_run_version: "{{ nvidia_run_url | basename | regex_replace('^NVIDIA-Linux-x86_64-', '') | regex_replace('\\.run$', '') }}"
+  when: nvidia_run_url | length > 0
+
+- name: Set local .run installer path
+  ansible.builtin.set_fact:
+    nvidia_run_installer_path: "{{ nvidia_run_dir }}/NVIDIA-Linux-x86_64-{{ nvidia_run_version }}.run"
+
+- name: Download NVIDIA .run installer
+  ansible.builtin.get_url:
+    url: "{{ nvidia_run_url_effective }}"
+    dest: "{{ nvidia_run_installer_path }}"
+    mode: '0755'
+    timeout: 600
+
+- name: Install NVIDIA driver from .run (silent DKMS, no persistenced)
+  ansible.builtin.command:
+    argv:
+      - "{{ nvidia_run_installer_path }}"
+      - --silent
+      - --dkms
+      - --no-questions
+      - --ui=none
+      - --no-nvidia-persistenced
+  register: nvidia_run_install
+  changed_when: nvidia_run_install.rc == 0
+
+- name: Reboot after .run driver installation
+  ansible.builtin.reboot:
+    reboot_timeout: 600
+    msg: Rebooting after NVIDIA .run driver installation
+
+- name: Verify NVIDIA driver with nvidia-smi after .run install
+  ansible.builtin.command:
+    cmd: nvidia-smi
+  register: nvidia_run_smi
+  changed_when: false
+
+- name: Record successful .run install
+  ansible.builtin.set_fact:
+    nvidia_install_succeeded: true
+    nvidia_install_method_used: run

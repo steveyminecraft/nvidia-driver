@@ -1,0 +1,116 @@
+---
+- name: Check for NVIDIA .run uninstaller
+  ansible.builtin.stat:
+    path: /usr/bin/nvidia-uninstall
+  register: nvidia_uninstall_bin
+
+- name: Remove leftover .run NVIDIA driver before apt install
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/nvidia-uninstall
+      - --silent
+  when: nvidia_uninstall_bin.stat.exists
+  failed_when: false
+  changed_when: true
+
+- name: Ensure contrib non-free and non-free-firmware are enabled
+  ansible.builtin.shell: |
+    set -euo pipefail
+    tmp="$(mktemp)"
+    changed=0
+    while IFS= read -r line || [ -n "${line}" ]; do
+      if [[ "${line}" =~ ^deb(-src)?[[:space:]] ]]; then
+        for comp in contrib non-free non-free-firmware; do
+          if [[ ! "${line}" =~ [[:space:]]${comp}([[:space:]]|$) ]]; then
+            line="${line} ${comp}"
+            changed=1
+          fi
+        done
+      fi
+      printf '%s\n' "${line}"
+    done < /etc/apt/sources.list > "${tmp}"
+    if [ "${changed}" -eq 1 ]; then
+      cp /etc/apt/sources.list /etc/apt/sources.list.bak-nvidia
+      mv "${tmp}" /etc/apt/sources.list
+      echo CHANGED
+    else
+      rm -f "${tmp}"
+    fi
+  args:
+    executable: /bin/bash
+  register: nvidia_sources_components
+  changed_when: "'CHANGED' in nvidia_sources_components.stdout"
+
+- name: Update apt cache after repository component changes
+  ansible.builtin.apt:
+    update_cache: true
+  when: nvidia_sources_components is changed
+
+- name: Enable 32-bit architecture support
+  ansible.builtin.command:
+    cmd: dpkg --add-architecture i386
+  register: nvidia_i386_arch
+  changed_when: nvidia_i386_arch.rc == 0
+  when: require_32bit_support
+
+- name: Update apt cache after enabling i386
+  ansible.builtin.apt:
+    update_cache: true
+  when: require_32bit_support and nvidia_i386_arch is changed
+
+- name: Install NVIDIA firmware package when available
+  ansible.builtin.apt:
+    name: firmware-nvidia-graphics
+    state: present
+  failed_when: false
+
+- name: Install NVIDIA driver package (64-bit)
+  ansible.builtin.apt:
+    name:
+      - nvidia-driver
+    state: present
+    update_cache: true
+
+- name: Install NVIDIA driver package (32-bit)
+  ansible.builtin.apt:
+    name: nvidia-driver-libs:i386
+    state: present
+  when: require_32bit_support
+  failed_when: false
+
+- name: Run dpkg --configure -a
+  ansible.builtin.command:
+    cmd: dpkg --configure -a
+  register: nvidia_dpkg_configure
+  changed_when: nvidia_dpkg_configure.stdout | length > 0
+  failed_when: false
+
+- name: Copy nvidia-persistenced init script
+  ansible.builtin.copy:
+    src: nvidia-persistenced
+    dest: /etc/init.d/nvidia-persistenced
+    mode: '0755'
+  when: replace_nvidia_persistenced
+  notify:
+    - Update initramfs
+    - Restart nvidia-persistenced
+
+- name: Apply persistenced handler changes
+  ansible.builtin.meta: flush_handlers
+  when: replace_nvidia_persistenced
+
+- name: Reboot after apt driver installation
+  ansible.builtin.reboot:
+    reboot_timeout: 600
+    msg: Rebooting after NVIDIA apt driver installation
+
+- name: Verify NVIDIA driver with nvidia-smi after apt install
+  ansible.builtin.command:
+    cmd: nvidia-smi
+  register: nvidia_apt_smi
+  changed_when: false
+
+- name: Record successful apt install
+  ansible.builtin.set_fact:
+    nvidia_install_succeeded: true
+    nvidia_install_method_used: apt
