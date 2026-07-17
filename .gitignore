@@ -174,3 +174,8 @@ cython_debug/
 .env.leave
 .vagrant
 .tool-versions
+
+# Local evaluation / secrets (do not commit)
+tests/inventory.silver-laptop.ini
+tests/*.secret.yml
+tests/*secret*

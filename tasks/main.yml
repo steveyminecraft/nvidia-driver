@@ -1,72 +1,61 @@
-- name: Ensure non-free repositories are enabled
-  ansible.builtin.replace:
-    path: /etc/apt/sources.list
-    regexp: "^(deb .* main)(?! contrib non-free)"
-    replace: "\\1 contrib non-free"
-    backup: true
-  notify: Update apt cache
+---
+- name: Initialize install result facts
+  ansible.builtin.set_fact:
+    nvidia_install_succeeded: false
+    nvidia_install_method_used: none
 
-- name: Blacklist nouveau driver
-  copy:
-    dest: /etc/modprobe.d/blacklist-nouveau.conf
-    content: |
-      blacklist nouveau
-      options nouveau modeset=0
-  notify: 
-    - Update initramfs
-    - Reboot after blacklisting nouveau
-  
-- name: Force reboot for clean installation
-  meta: flush_handlers
+- name: Validate nvidia_install_method
+  ansible.builtin.assert:
+    that:
+      - nvidia_install_method in ['auto', 'run', 'apt']
+    fail_msg: "nvidia_install_method must be one of: auto, run, apt"
 
-- name: Enable 32-bit architecture support
-  command: dpkg --add-architecture i386
-  when: require_32bit_support
-  notify: Update apt cache
+- name: Shared preparation for NVIDIA driver install
+  ansible.builtin.include_tasks: common.yml
 
-- name: Force Update for apt cache
-  meta: flush_handlers
-
-- name: Install pre-required packages
-  ansible.builtin.apt:
-    name:
-      - "linux-headers-{{ ansible_kernel }}"
-      - build-essential
-      - libglvnd-dev
-      - pkg-config
-      - dkms
-    state: present
-
-- name: Install NVIDIA driver
+- name: Attempt NVIDIA .run install
+  when: nvidia_install_method in ['auto', 'run']
   block:
-    - name: Install NVIDIA driver package (64-bit)
-      ansible.builtin.apt:
-        name: 
-          - nvidia-driver
-        state: present
-      ignore_errors: yes
+    - name: Include .run install tasks
+      ansible.builtin.include_tasks: install_run.yml
+  rescue:
+    - name: Mark .run install as failed
+      ansible.builtin.set_fact:
+        nvidia_install_succeeded: false
+        nvidia_run_failed: true
+        nvidia_run_failure_message: "{{ ansible_failed_result.msg | default(ansible_failed_result.stderr | default('NVIDIA .run install or verification failed')) }}"
 
-    - name: Install NVIDIA driver package (32-bit)
-      ansible.builtin.apt:
-        name: nvidia-driver-libs:i386
-        state: present
-      ignore_errors: yes
-      when: require_32bit_support 
+    - name: Report .run failure
+      ansible.builtin.debug:
+        msg: "NVIDIA .run path failed: {{ nvidia_run_failure_message }}"
 
-    - name: Fix package issue
-      ansible.builtin.apt:
-        update_cache: yes
-        dpkg_options: --configure -a
+    - name: Fail when apt fallback is not allowed
+      ansible.builtin.fail:
+        msg: "NVIDIA .run install failed (method={{ nvidia_install_method }}, fallback={{ nvidia_fallback_to_apt }})."
+      when: nvidia_install_method == 'run' or not nvidia_fallback_to_apt
 
-- name: Copy nvidia-persistenced init script
-  copy:
-    src: nvidia-persistenced
-    dest: /etc/init.d/nvidia-persistenced
-    mode: '0755'
-  notify:
-    - Update initramfs
-    - Restart nvidia-persistenced
-    - Reboot after driver installation
+- name: Install via apt NVIDIA driver path
+  when: >
+    nvidia_install_method == 'apt'
+    or (
+      not nvidia_install_succeeded
+      and nvidia_fallback_to_apt
+      and nvidia_install_method == 'auto'
+    )
+  block:
+    - name: Report apt fallback
+      ansible.builtin.debug:
+        msg: "Using apt nvidia-driver path{{ ' after .run failure' if (nvidia_run_failed | default(false)) else '' }}."
 
-- name: Force Update for apt cache
-  meta: flush_handlers
+    - name: Include apt install tasks
+      ansible.builtin.include_tasks: install_apt.yml
+
+- name: Assert NVIDIA driver installation succeeded
+  ansible.builtin.assert:
+    that:
+      - nvidia_install_succeeded
+    fail_msg: "NVIDIA driver installation failed for method={{ nvidia_install_method }}."
+
+- name: Show successful install method
+  ansible.builtin.debug:
+    msg: "NVIDIA driver installed successfully via {{ nvidia_install_method_used }}."

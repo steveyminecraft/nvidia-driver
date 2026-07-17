@@ -1,0 +1,44 @@
+---
+- name: Read os-release for Devuan codename
+  ansible.builtin.slurp:
+    src: /etc/os-release
+  register: nvidia_os_release_raw
+
+- name: Parse VERSION_CODENAME from os-release
+  ansible.builtin.set_fact:
+    nvidia_devuan_codename: >-
+      {{
+        (
+          (nvidia_os_release_raw.content | b64decode
+            | regex_findall('(?m)^VERSION_CODENAME=["'']?([^"''\n]+)'))
+          | default([ansible_distribution_release], true)
+          | first
+        )
+      }}
+
+- name: Blacklist nouveau driver
+  ansible.builtin.copy:
+    dest: /etc/modprobe.d/blacklist-nouveau.conf
+    content: |
+      blacklist nouveau
+      options nouveau modeset=0
+    mode: '0644'
+  notify:
+    - Update initramfs
+    - Reboot after blacklisting nouveau
+
+- name: Apply nouveau blacklist before driver install
+  ansible.builtin.meta: flush_handlers
+
+- name: Install driver build prerequisites
+  ansible.builtin.apt:
+    name:
+      - "linux-headers-{{ ansible_kernel }}"
+      - build-essential
+      - libglvnd-dev
+      - pkg-config
+      - dkms
+      - curl
+      - ca-certificates
+    state: present
+    update_cache: true

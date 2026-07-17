@@ -1,2 +1,15 @@
+---
+# Install method: auto (try .run then apt), run, or apt
+nvidia_install_method: auto
+nvidia_fallback_to_apt: true
+
+# .run installer settings
+# Empty nvidia_run_url resolves latest from NVIDIA's latest.txt index
+nvidia_run_url: ""
+nvidia_run_latest_index_url: "https://download.nvidia.com/XFree86/Linux-x86_64/latest.txt"
+nvidia_run_base_url: "https://download.nvidia.com/XFree86/Linux-x86_64"
+nvidia_run_dir: /usr/local/src/nvidia
+
+# Apt path / shared options
 replace_nvidia_persistenced: false
 require_32bit_support: false
