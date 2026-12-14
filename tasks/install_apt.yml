@@ -64,26 +64,70 @@
     state: present
   failed_when: false
 
-- name: Install NVIDIA driver package (64-bit)
-  ansible.builtin.apt:
-    name:
-      - nvidia-driver
-    state: present
-    update_cache: true
+# Prevent init scripts (e.g. nvidia-persistenced) from running before the
+# kernel module exists; packages still configure cleanly, then reboot loads them.
+- name: Install NVIDIA apt packages with service starts deferred
+  block:
+    - name: Check for existing policy-rc.d
+      ansible.builtin.stat:
+        path: /usr/sbin/policy-rc.d
+      register: nvidia_policy_rc_d
 
-- name: Install NVIDIA driver package (32-bit)
-  ansible.builtin.apt:
-    name: nvidia-driver-libs:i386
-    state: present
-  when: require_32bit_support
-  failed_when: false
+    - name: Back up existing policy-rc.d
+      ansible.builtin.copy:
+        src: /usr/sbin/policy-rc.d
+        dest: /usr/sbin/policy-rc.d.nvidia-driver.bak
+        remote_src: true
+        mode: preserve
+      when: nvidia_policy_rc_d.stat.exists
 
-- name: Run dpkg --configure -a
-  ansible.builtin.command:
-    cmd: dpkg --configure -a
-  register: nvidia_dpkg_configure
-  changed_when: nvidia_dpkg_configure.stdout | length > 0
-  failed_when: false
+    - name: Temporarily disable service starts during NVIDIA apt install
+      ansible.builtin.copy:
+        dest: /usr/sbin/policy-rc.d
+        content: |
+          #!/bin/sh
+          exit 101
+        mode: '0755'
+
+    - name: Install NVIDIA driver package (64-bit)
+      ansible.builtin.apt:
+        name:
+          - nvidia-driver
+        state: present
+        update_cache: true
+
+    - name: Install NVIDIA driver package (32-bit)
+      ansible.builtin.apt:
+        name: nvidia-driver-libs:i386
+        state: present
+      when: require_32bit_support
+      failed_when: false
+
+    - name: Run dpkg --configure -a
+      ansible.builtin.command:
+        cmd: dpkg --configure -a
+      register: nvidia_dpkg_configure
+      changed_when: nvidia_dpkg_configure.stdout | length > 0
+      failed_when: false
+  always:
+    - name: Restore backed-up policy-rc.d
+      ansible.builtin.copy:
+        src: /usr/sbin/policy-rc.d.nvidia-driver.bak
+        dest: /usr/sbin/policy-rc.d
+        remote_src: true
+        mode: preserve
+      when: nvidia_policy_rc_d is defined and nvidia_policy_rc_d.stat.exists | default(false)
+
+    - name: Remove temporary policy-rc.d when none existed before
+      ansible.builtin.file:
+        path: /usr/sbin/policy-rc.d
+        state: absent
+      when: nvidia_policy_rc_d is defined and not (nvidia_policy_rc_d.stat.exists | default(false))
+
+    - name: Remove policy-rc.d backup
+      ansible.builtin.file:
+        path: /usr/sbin/policy-rc.d.nvidia-driver.bak
+        state: absent
 
 - name: Copy nvidia-persistenced init script
   ansible.builtin.copy:
@@ -103,12 +147,15 @@
   ansible.builtin.reboot:
     reboot_timeout: 600
     msg: Rebooting after NVIDIA apt driver installation
+  when: nvidia_reboot | bool
 
 - name: Verify NVIDIA driver with nvidia-smi after apt install
   ansible.builtin.command:
-    cmd: nvidia-smi
+    argv:
+      - nvidia-smi
   register: nvidia_apt_smi
   changed_when: false
+  failed_when: (nvidia_reboot | bool) and nvidia_apt_smi.rc != 0
 
 - name: Record successful apt install
   ansible.builtin.set_fact:

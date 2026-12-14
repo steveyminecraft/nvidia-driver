@@ -34,6 +34,7 @@
   ansible.builtin.apt:
     name:
       - "linux-headers-{{ ansible_kernel }}"
+      - linux-headers-amd64
       - build-essential
       - libglvnd-dev
       - pkg-config

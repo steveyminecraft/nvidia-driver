@@ -9,6 +9,17 @@ nvidia_run_url: ""
 nvidia_run_latest_index_url: "https://download.nvidia.com/XFree86/Linux-x86_64/latest.txt"
 nvidia_run_base_url: "https://download.nvidia.com/XFree86/Linux-x86_64"
 nvidia_run_dir: /usr/local/src/nvidia
+# open = NVIDIA open GPU kernel modules (MIT/GPL); proprietary = closed module
+# Excalibur/Turing+ (e.g. RTX 3050 Ti) validated with open
+nvidia_run_kernel_module_type: open
+# Desktop/Excalibur defaults: skip X abort and allow upgrade over a loaded module.
+# Set nvidia_run_allow_running_driver: false on busy compute hosts with active GPU jobs.
+nvidia_run_no_x_check: true
+nvidia_run_allow_running_driver: true
+# Devuan is sysvinit. Never install NVIDIA systemd units; pass --no-systemd.
+nvidia_run_no_systemd: true
+# Recovery laptop / WiFi-only hosts: install and DKMS-build, do not reboot.
+nvidia_reboot: false
 
 # Apt path / shared options
 replace_nvidia_persistenced: false

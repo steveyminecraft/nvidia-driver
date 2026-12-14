@@ -55,30 +55,73 @@
     mode: '0755'
     timeout: 600
 
-- name: Install NVIDIA driver from .run (silent DKMS, no persistenced)
+- name: Validate nvidia_run_kernel_module_type
+  ansible.builtin.assert:
+    that:
+      - nvidia_run_kernel_module_type in ['open', 'proprietary']
+    fail_msg: "nvidia_run_kernel_module_type must be one of: open, proprietary"
+
+- name: Build NVIDIA .run installer argv
+  ansible.builtin.set_fact:
+    nvidia_run_install_argv: "{{
+        [
+          nvidia_run_installer_path,
+          '--silent',
+          '--dkms',
+          '--no-questions',
+          '--ui=none',
+          '--kernel-module-type=' ~ nvidia_run_kernel_module_type
+        ]
+        + (['--no-x-check'] if nvidia_run_no_x_check else [])
+        + (['--allow-installation-with-running-driver'] if nvidia_run_allow_running_driver else [])
+        + (['--no-systemd'] if nvidia_run_no_systemd else [])
+      }}"
+
+- name: Install NVIDIA driver from .run (silent DKMS)
   ansible.builtin.command:
-    argv:
-      - "{{ nvidia_run_installer_path }}"
-      - --silent
-      - --dkms
-      - --no-questions
-      - --ui=none
-      - --no-nvidia-persistenced
+    argv: "{{ nvidia_run_install_argv }}"
   register: nvidia_run_install
   changed_when: nvidia_run_install.rc == 0
+
+- name: Rebuild NVIDIA DKMS for kernels with headers
+  ansible.builtin.command:
+    argv:
+      - /usr/sbin/dkms
+      - autoinstall
+  register: nvidia_run_dkms_autoinstall
+  changed_when: nvidia_run_dkms_autoinstall.rc == 0
+
+- name: Collect DKMS status after .run install
+  ansible.builtin.command:
+    argv:
+      - /usr/sbin/dkms
+      - status
+  register: nvidia_dkms_status
+  changed_when: false
+
+- name: Assert NVIDIA DKMS is installed for the running kernel
+  ansible.builtin.assert:
+    that:
+      - ansible_kernel in nvidia_dkms_status.stdout
+      - "'installed' in nvidia_dkms_status.stdout"
+    fail_msg: "NVIDIA DKMS did not install for {{ ansible_kernel }}: {{ nvidia_dkms_status.stdout }}"
 
 - name: Reboot after .run driver installation
   ansible.builtin.reboot:
     reboot_timeout: 600
     msg: Rebooting after NVIDIA .run driver installation
+  when: nvidia_reboot | bool
 
 - name: Verify NVIDIA driver with nvidia-smi after .run install
   ansible.builtin.command:
-    cmd: nvidia-smi
+    argv:
+      - nvidia-smi
   register: nvidia_run_smi
   changed_when: false
+  failed_when: (nvidia_reboot | bool) and nvidia_run_smi.rc != 0
 
 - name: Record successful .run install
   ansible.builtin.set_fact:
     nvidia_install_succeeded: true
     nvidia_install_method_used: run
+    nvidia_smi_ok: "{{ nvidia_run_smi.rc == 0 }}"

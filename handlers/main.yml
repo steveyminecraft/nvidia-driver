@@ -8,10 +8,12 @@
 - name: Reboot after blacklisting nouveau
   ansible.builtin.reboot:
     reboot_timeout: 600
+  when: nvidia_reboot | bool
 
 - name: Reboot after driver installation
   ansible.builtin.reboot:
     reboot_timeout: 600
+  when: nvidia_reboot | bool
 
 - name: Restart nvidia-persistenced
   ansible.builtin.sysvinit:
