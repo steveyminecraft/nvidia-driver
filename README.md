@@ -114,7 +114,14 @@ Devuan `linux-image-amd64` from `excalibur-security` (6.12.x). **Not** kernel.or
 ./scripts/upgrade-devuan-kernel.sh --reboot # only after DKMS reports nvidia*.ko for the target ABI
 ```
 
-7.x is a later step: Debian forky/sid `linux-image-amd64` 7.3.8 with a **narrow** pin, and only after NVIDIA `.run` open modules (620.x) already build on 6.12. WiFi is in-tree `iwlwifi` on both ABIs. This laptop has no Ethernet; do not reboot without console access.
+7.x without a Freia **release upgrade**: pin Devuan `freia` at 100, raise only `linux-image-amd64` / `linux-headers-amd64` (7.3.8) to 990, rebuild NVIDIA DKMS, keep 6.12 in GRUB.
+
+```bash
+./scripts/pin-freia-linux-7x.sh          # no reboot
+./scripts/pin-freia-linux-7x.sh --reboot # only after DKMS reports nvidia.ko for 7.3.8
+```
+
+Headers pull `gcc-16-for-host` from Freia as a DKMS build dependency. That is not a suite upgrade. Do not reboot this WiFi-only host until the play succeeds.
 
 ## Recent Changes
 

@@ -1,0 +1,129 @@
+---
+# Pin Devuan Freia linux-image-amd64 7.3.8 onto Excalibur.
+# Not a release upgrade: Excalibur sources stay; Freia is pin 100 except linux-*.
+# Rebuilds NVIDIA .run DKMS. Keeps older 6.12 images for GRUB. sysvinit only.
+
+- name: Read os-release
+  ansible.builtin.slurp:
+    src: /etc/os-release
+  register: kernel_os_release_raw
+
+- name: Parse os-release ID and codename
+  ansible.builtin.set_fact:
+    kernel_os_id: "{{ (kernel_os_release_raw.content | b64decode | regex_findall('(?m)^ID=([^\\n]+)') | first | default('') | trim('\"')) }}"
+    kernel_os_codename: "{{ (kernel_os_release_raw.content | b64decode | regex_findall('(?m)^VERSION_CODENAME=([^\\n]+)') | first | default('') | trim('\"')) }}"
+
+- name: Require Devuan Excalibur
+  ansible.builtin.assert:
+    that:
+      - kernel_os_id == 'devuan'
+      - kernel_os_codename == 'excalibur'
+    fail_msg: "This pin is for Devuan Excalibur only (found ID={{ kernel_os_id }} VERSION_CODENAME={{ kernel_os_codename }})."
+
+- name: Record running kernel
+  ansible.builtin.set_fact:
+    kernel_running: '{{ ansible_facts["kernel"] }}'
+
+- name: Install Freia kernel apt source
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../files/apt-sources-freia-kernel.list"
+    dest: /etc/apt/sources.list.d/devuan-freia-kernel.list
+    mode: '0644'
+
+- name: Install Freia kernel apt pin
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../files/apt-preferences-freia-kernel"
+    dest: /etc/apt/preferences.d/99-devuan-freia-kernel
+    mode: '0644'
+
+- name: Update apt cache after Freia pin
+  ansible.builtin.apt:
+    update_cache: true
+
+- name: Install Freia linux-image and headers only
+  ansible.builtin.apt:
+    name:
+      - "linux-image-amd64/{{ kernel_7x_suite }}"
+      - "linux-headers-amd64/{{ kernel_7x_suite }}"
+    state: present
+    install_recommends: false
+
+- name: Resolve boot kernel from /vmlinuz
+  ansible.builtin.command:
+    argv:
+      - readlink
+      - -f
+      - /vmlinuz
+  register: kernel_vmlinuz
+  changed_when: false
+
+- name: Set target kernel ABI
+  ansible.builtin.set_fact:
+    kernel_target: "{{ kernel_vmlinuz.stdout | basename | regex_replace('^vmlinuz-', '') }}"
+
+- name: Require the target ABI to be 7.3.8
+  ansible.builtin.assert:
+    that:
+      - kernel_target is search('7\\.3\\.8')
+    fail_msg: "Expected /vmlinuz to be a 7.3.8 ABI after the pin (got {{ kernel_target }})."
+
+- name: Assert iwlwifi exists in the 7.3.8 kernel tree
+  ansible.builtin.stat:
+    path: "/lib/modules/{{ kernel_target }}/kernel/drivers/net/wireless/intel/iwlwifi/iwlwifi.ko.xz"
+  register: kernel_iwlwifi
+  failed_when: not kernel_iwlwifi.stat.exists
+
+- name: Rebuild NVIDIA DKMS for the running kernel
+  ansible.builtin.command:
+    argv:
+      - /usr/sbin/dkms
+      - autoinstall
+      - -k
+      - "{{ kernel_running }}"
+  register: kernel_dkms_running
+  changed_when: kernel_dkms_running.rc == 0
+
+- name: Rebuild NVIDIA DKMS for the 7.3.8 kernel
+  ansible.builtin.command:
+    argv:
+      - /usr/sbin/dkms
+      - autoinstall
+      - -k
+      - "{{ kernel_target }}"
+  register: kernel_dkms_target
+  changed_when: kernel_dkms_target.rc == 0
+  when: kernel_target != kernel_running
+
+- name: Assert NVIDIA module exists for the 7.3.8 kernel
+  ansible.builtin.shell: |
+    set -e
+    k="{{ kernel_target }}"
+    test -e "/lib/modules/${k}/updates/dkms/nvidia.ko.xz" \
+      -o -e "/lib/modules/${k}/updates/dkms/nvidia.ko" \
+      -o -e "/lib/modules/${k}/updates/dkms/nvidia-open.ko.xz" \
+      -o -e "/lib/modules/${k}/updates/dkms/nvidia-open.ko"
+  args:
+    executable: /bin/sh
+  changed_when: false
+
+- name: Show kernels and reboot policy
+  ansible.builtin.debug:
+    msg: >-
+      running={{ kernel_running }} target={{ kernel_target }}
+      reboot={{ kernel_7x_reboot | bool }}.
+      Excalibur was not release-upgraded. Old 6.12 images stay in GRUB.
+      Do not reboot until this play succeeded. Devuan sysvinit: reboot uses /sbin/shutdown.
+
+- name: Reboot into the 7.3.8 kernel
+  ansible.builtin.reboot:
+    reboot_timeout: 600
+    msg: Rebooting after Freia linux-image 7.3.8 + NVIDIA DKMS rebuild
+  when: kernel_7x_reboot | bool
+
+- name: Verify nvidia-smi after reboot
+  ansible.builtin.command:
+    argv:
+      - nvidia-smi
+  register: kernel_nvidia_smi
+  changed_when: false
+  when: kernel_7x_reboot | bool

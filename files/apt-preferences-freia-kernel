@@ -1,0 +1,54 @@
+Explanation: Freia packages are available but never the default candidate
+Package: *
+Pin: release n=freia
+Pin-Priority: 100
+
+Explanation: linux-image meta from Freia (7.3.8)
+Package: linux-image-amd64
+Pin: release n=freia
+Pin-Priority: 990
+
+Explanation: linux-headers meta from Freia
+Package: linux-headers-amd64
+Pin: release n=freia
+Pin-Priority: 990
+
+Explanation: linux-modules meta from Freia
+Package: linux-modules-amd64
+Pin: release n=freia
+Pin-Priority: 990
+
+Explanation: linux-base-amd64 from Freia
+Package: linux-base-amd64
+Pin: release n=freia
+Pin-Priority: 990
+
+Explanation: 7.3.8 ABI image
+Package: linux-image-7.3.8*
+Pin: release n=freia
+Pin-Priority: 990
+
+Explanation: 7.3.8 ABI headers
+Package: linux-headers-7.3.8*
+Pin: release n=freia
+Pin-Priority: 990
+
+Explanation: 7.3.8 ABI modules
+Package: linux-modules-7.3.8*
+Pin: release n=freia
+Pin-Priority: 990
+
+Explanation: 7.3.8 kbuild
+Package: linux-kbuild-7.3.8*
+Pin: release n=freia
+Pin-Priority: 990
+
+Explanation: 7.3.8 linux-base ABI
+Package: linux-base-7.3.8*
+Pin: release n=freia
+Pin-Priority: 990
+
+Explanation: 7.3.8 linux-binary
+Package: linux-binary-7.3.8*
+Pin: release n=freia
+Pin-Priority: 990

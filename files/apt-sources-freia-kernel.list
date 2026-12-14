@@ -1,0 +1,3 @@
+# Narrow Freia source for linux-image 7.3.8 only. Excalibur stays the default suite.
+# Do not add freia-security (it does not exist until Freia is released).
+deb http://deb.devuan.org/merged freia main contrib non-free non-free-firmware
