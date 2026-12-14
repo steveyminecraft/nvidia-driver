@@ -11,7 +11,7 @@
         (
           (nvidia_os_release_raw.content | b64decode
             | regex_findall('(?m)^VERSION_CODENAME=["'']?([^"''\n]+)'))
-          | default([ansible_distribution_release], true)
+          | default([ansible_facts["distribution_release"]], true)
           | first
         )
       }}
@@ -33,7 +33,7 @@
 - name: Install driver build prerequisites
   ansible.builtin.apt:
     name:
-      - "linux-headers-{{ ansible_kernel }}"
+      - 'linux-headers-{{ ansible_facts["kernel"] }}'
       - linux-headers-amd64
       - build-essential
       - libglvnd-dev

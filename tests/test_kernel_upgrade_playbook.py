@@ -31,6 +31,8 @@ class KernelUpgradePlaybookTests(unittest.TestCase):
         self.assertNotIn("state: absent", text)
         self.assertNotIn("systemctl", text)
         self.assertNotIn("ansible.builtin.systemd", text)
+        self.assertNotIn("ansible_kernel", text)
+        self.assertIn('ansible_facts["kernel"]', text)
 
     def test_script_defaults_to_no_reboot_and_uses_ask_become(self):
         text = SCRIPT.read_text(encoding="utf-8")

@@ -60,7 +60,14 @@ class SysVInitAndRebootTests(unittest.TestCase):
     def test_headers_meta_installed_for_dkms(self):
         text = (TASKS / "common.yml").read_text(encoding="utf-8")
         self.assertIn("linux-headers-amd64", text)
-        self.assertIn("linux-headers-{{ ansible_kernel }}", text)
+        self.assertIn('linux-headers-{{ ansible_facts["kernel"] }}', text)
+
+    def test_tasks_use_ansible_facts_not_injected_vars(self):
+        for path in sorted(TASKS.glob("*.yml")):
+            text = path.read_text(encoding="utf-8")
+            self.assertNotIn("ansible_kernel", text, path)
+            self.assertNotIn("ansible_distribution_release", text, path)
+            self.assertNotIn("ansible_distribution", text, path)
 
     def test_run_path_asserts_dkms_without_requiring_smi_when_not_rebooting(self):
         text = (TASKS / "install_run.yml").read_text(encoding="utf-8")

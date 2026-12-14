@@ -102,9 +102,9 @@
 - name: Assert NVIDIA DKMS is installed for the running kernel
   ansible.builtin.assert:
     that:
-      - ansible_kernel in nvidia_dkms_status.stdout
+      - ansible_facts["kernel"] in nvidia_dkms_status.stdout
       - "'installed' in nvidia_dkms_status.stdout"
-    fail_msg: "NVIDIA DKMS did not install for {{ ansible_kernel }}: {{ nvidia_dkms_status.stdout }}"
+    fail_msg: 'NVIDIA DKMS did not install for {{ ansible_facts["kernel"] }}: {{ nvidia_dkms_status.stdout }}'
 
 - name: Reboot after .run driver installation
   ansible.builtin.reboot:

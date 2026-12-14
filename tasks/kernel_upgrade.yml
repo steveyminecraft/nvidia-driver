@@ -21,7 +21,7 @@
 
 - name: Record running kernel
   ansible.builtin.set_fact:
-    kernel_running: "{{ ansible_kernel }}"
+    kernel_running: '{{ ansible_facts["kernel"] }}'
 
 - name: Update apt cache
   ansible.builtin.apt:
@@ -33,7 +33,7 @@
     name:
       - linux-image-amd64
       - linux-headers-amd64
-      - "linux-headers-{{ ansible_kernel }}"
+      - 'linux-headers-{{ ansible_facts["kernel"] }}'
       - dkms
       - firmware-iwlwifi
       - firmware-nvidia-graphics
