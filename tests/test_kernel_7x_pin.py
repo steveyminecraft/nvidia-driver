@@ -43,6 +43,8 @@ class Kernel7xPinTests(unittest.TestCase):
         self.assertIn("linux-image-amd64=7.3.8-1", tasks)
         self.assertIn("linux-headers-amd64=7.3.8-1", tasks)
         self.assertIn("linux-base=4.17", tasks)
+        self.assertIn("default_release", tasks)
+        self.assertIn("kernel_7x_suite", tasks)
         self.assertNotIn("linux-image-amd64/", tasks)
         self.assertIn("autoinstall", tasks)
         self.assertIn("nvidia.ko", tasks)

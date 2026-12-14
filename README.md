@@ -121,7 +121,7 @@ Devuan `linux-image-amd64` from `excalibur-security` (6.12.x). **Not** kernel.or
 ./scripts/pin-freia-linux-7x.sh --reboot # only after DKMS reports nvidia.ko for 7.3.8
 ```
 
-Also pulls Freia `linux-base` 4.17 (PreDepends of the 7.3.8 image) and `gcc-16-for-host` (headers/DKMS). That is not a suite upgrade. Do not reboot this WiFi-only host until the play succeeds.
+Also pulls Freia `linux-base` 4.17 (PreDepends of the 7.3.8 image) and the gcc-16 toolchain (`gcc-16-for-host`, `libcc1-0`, …) as DKMS build deps. The install uses `apt -t freia` for that transaction only; daily upgrades stay on Excalibur (Freia `*` pin 100). Do not reboot this WiFi-only host until the play succeeds.
 
 ## Recent Changes
 

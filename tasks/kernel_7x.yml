@@ -48,6 +48,7 @@
       - linux-headers-amd64=7.3.8-1
     state: present
     install_recommends: false
+    default_release: "{{ kernel_7x_suite }}"
 
 - name: Resolve boot kernel from /vmlinuz
   ansible.builtin.command:
