@@ -43,6 +43,7 @@
 - name: Install Freia linux-image and headers only
   ansible.builtin.apt:
     name:
+      - linux-base=4.17
       - linux-image-amd64=7.3.8-1
       - linux-headers-amd64=7.3.8-1
     state: present

@@ -23,6 +23,26 @@ Package: linux-base-amd64
 Pin: release n=freia
 Pin-Priority: 990
 
+Explanation: linux-base 4.17 PreDepends of linux-image-7.3.8
+Package: linux-base
+Pin: release n=freia
+Pin-Priority: 990
+
+Explanation: gcc-16 for 7.3.8 headers / DKMS (not gcc-14)
+Package: gcc-16*
+Pin: release n=freia
+Pin-Priority: 990
+
+Explanation: cpp-16 for gcc-16-for-host
+Package: cpp-16*
+Pin: release n=freia
+Pin-Priority: 990
+
+Explanation: libgcc-16-dev for gcc-16
+Package: libgcc-16-dev
+Pin: release n=freia
+Pin-Priority: 990
+
 Explanation: 7.3.8 ABI image
 Package: linux-image-7.3.8*
 Pin: release n=freia
