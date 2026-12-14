@@ -1,0 +1,11 @@
+---
+- name: Devuan security kernel with NVIDIA DKMS and iwlwifi checks
+  hosts: gpu_servers
+  become: true
+  gather_facts: true
+  vars:
+    # Distro linux-image-amd64 (DSA/security), not kernel.org mainline.
+    kernel_upgrade_reboot: false
+  tasks:
+    - name: Upgrade kernel and rebuild NVIDIA DKMS
+      ansible.builtin.import_tasks: "{{ playbook_dir }}/../tasks/kernel_upgrade.yml"

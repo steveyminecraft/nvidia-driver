@@ -68,3 +68,26 @@ ansible-playbook -i tests/inventory.silver-laptop.ini tests/site.yml --ask-becom
 ```
 
 `tests/inventory.silver-laptop.ini` and `tests/*.secret.yml` are gitignored.
+
+## Devuan kernel upgrade (silver-laptop)
+
+Use **Debian/Devuan `linux-image-amd64`** from `excalibur-security` (same 6.12 ABI, DSA-6688-1). Do **not** install kernel.org mainline; that is what breaks NVIDIA DKMS and sometimes Intel `iwlwifi`.
+
+Live pattern on silver-laptop (14 Dec 2026): Intel Tiger Lake `iwlwifi` is in-tree (safe on 6.12.121). NVIDIA is **apt** `nvidia-kernel-dkms` **550.163.01**, built only for 6.12.115. Running 6.12.118 and installed 6.12.121 have **no** NVIDIA module until headers + `dkms autoinstall`. Display is Intel i915, so the desktop still works without NVIDIA.
+
+```bash
+# Default: install image/headers, rebuild DKMS, do not reboot
+./scripts/upgrade-devuan-kernel.sh
+
+# Only after the playbook reports NVIDIA modules for the target ABI:
+./scripts/upgrade-devuan-kernel.sh --reboot
+```
+
+Or:
+
+```bash
+ansible-playbook -i tests/inventory.silver-laptop.ini tests/kernel-upgrade.yml --ask-become-pass
+ansible-playbook -i tests/inventory.silver-laptop.ini tests/kernel-upgrade.yml --ask-become-pass -e kernel_upgrade_reboot=true
+```
+
+GRUB still has older images. **6.12.115** is the last ABI that already has `nvidia-current` DKMS if you need to pick an older entry.

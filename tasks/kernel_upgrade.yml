@@ -1,0 +1,119 @@
+---
+# Devuan security kernel (linux-image-amd64), not kernel.org mainline.
+# Rebuilds nvidia-kernel-dkms before any reboot. Keeps older images for GRUB.
+
+- name: Read os-release
+  ansible.builtin.slurp:
+    src: /etc/os-release
+  register: kernel_os_release_raw
+
+- name: Parse os-release ID
+  ansible.builtin.set_fact:
+    kernel_os_id: "{{ (kernel_os_release_raw.content | b64decode | regex_findall('(?m)^ID=([^\\n]+)') | first | default('') | trim('\"')) }}"
+
+- name: Require Devuan
+  ansible.builtin.assert:
+    that:
+      - kernel_os_id == 'devuan'
+    fail_msg: "This playbook is for Devuan only (found ID={{ kernel_os_id }})."
+
+- name: Record running kernel
+  ansible.builtin.set_fact:
+    kernel_running: "{{ ansible_kernel }}"
+
+- name: Update apt cache
+  ansible.builtin.apt:
+    update_cache: true
+    cache_valid_time: 300
+
+- name: Install security kernel headers firmware and NVIDIA DKMS
+  ansible.builtin.apt:
+    name:
+      - linux-image-amd64
+      - linux-headers-amd64
+      - "linux-headers-{{ ansible_kernel }}"
+      - dkms
+      - nvidia-kernel-dkms
+      - firmware-iwlwifi
+      - firmware-nvidia-graphics
+    state: present
+
+- name: Install extra firmware metapackage when available
+  ansible.builtin.apt:
+    name: firmware-misc-nonfree
+    state: present
+  failed_when: false
+
+- name: Resolve boot kernel from /vmlinuz
+  ansible.builtin.command:
+    argv:
+      - readlink
+      - -f
+      - /vmlinuz
+  register: kernel_vmlinuz
+  changed_when: false
+
+- name: Set target kernel ABI
+  ansible.builtin.set_fact:
+    kernel_target: "{{ kernel_vmlinuz.stdout | basename | regex_replace('^vmlinuz-', '') }}"
+
+- name: Assert iwlwifi exists in the target kernel tree
+  ansible.builtin.stat:
+    path: "/lib/modules/{{ kernel_target }}/kernel/drivers/net/wireless/intel/iwlwifi/iwlwifi.ko.xz"
+  register: kernel_iwlwifi
+  failed_when: not kernel_iwlwifi.stat.exists
+
+- name: Rebuild NVIDIA DKMS for the running kernel
+  ansible.builtin.command:
+    argv:
+      - /usr/sbin/dkms
+      - autoinstall
+      - -k
+      - "{{ kernel_running }}"
+  register: kernel_dkms_running
+  changed_when: kernel_dkms_running.rc == 0
+
+- name: Rebuild NVIDIA DKMS for the target kernel
+  ansible.builtin.command:
+    argv:
+      - /usr/sbin/dkms
+      - autoinstall
+      - -k
+      - "{{ kernel_target }}"
+  register: kernel_dkms_target
+  changed_when: kernel_dkms_target.rc == 0
+  when: kernel_target != kernel_running
+
+- name: Assert NVIDIA module exists for the target kernel
+  ansible.builtin.shell: |
+    set -e
+    k="{{ kernel_target }}"
+    test -e "/lib/modules/${k}/updates/dkms/nvidia-current.ko.xz" \
+      -o -e "/lib/modules/${k}/updates/dkms/nvidia-current.ko" \
+      -o -e "/lib/modules/${k}/updates/dkms/nvidia.ko.xz" \
+      -o -e "/lib/modules/${k}/updates/dkms/nvidia.ko"
+  args:
+    executable: /bin/sh
+  changed_when: false
+
+- name: Show kernels and reboot policy
+  ansible.builtin.debug:
+    msg: >-
+      running={{ kernel_running }} target={{ kernel_target }}
+      reboot={{ kernel_upgrade_reboot | bool }}.
+      Old linux-image packages were not removed. GRUB can still boot 6.12.115
+      (known NVIDIA DKMS build) if the new kernel fails.
+
+- name: Reboot into the new kernel
+  ansible.builtin.reboot:
+    reboot_timeout: 600
+    msg: Rebooting after Devuan security kernel + NVIDIA DKMS rebuild
+  when: kernel_upgrade_reboot | bool
+
+- name: Verify nvidia-smi after reboot
+  ansible.builtin.command:
+    argv:
+      - nvidia-smi
+  register: kernel_nvidia_smi
+  changed_when: false
+  when: kernel_upgrade_reboot | bool
